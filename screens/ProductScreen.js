@@ -1,18 +1,25 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   View,
   Text,
   StyleSheet,
   FlatList,
+  TextInput,
   Pressable,
   Alert,
-  TextInput,
+  Modal,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 
-// DATA BARANG
-const products = [
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const STORAGE_KEY = '@mobile_warehouse_products';
+
+const initialProducts = [
   {
     id: '1',
     code: 'BRG001',
@@ -69,230 +76,423 @@ const products = [
     category: 'Aksesoris',
     stock: 25,
   },
-
-  // 7 BARANG BARU - TUGAS 1
-
-  {
-    id: '9',
-    code: 'BRG009',
-    name: 'Scanner Canon',
-    category: 'Elektronik',
-    stock: 8,
-  },
-  {
-    id: '10',
-    code: 'BRG010',
-    name: 'Smartphone Samsung',
-    category: 'Elektronik',
-    stock: 20,
-  },
-  {
-    id: '11',
-    code: 'BRG011',
-    name: 'Kamera Canon',
-    category: 'Elektronik',
-    stock: 10,
-  },
-  {
-    id: '12',
-    code: 'BRG012',
-    name: 'Headset Bluetooth',
-    category: 'Aksesoris',
-    stock: 25,
-  },
-  {
-    id: '13',
-    code: 'BRG013',
-    name: 'Buku Tulis',
-    category: 'ATK',
-    stock: 75,
-  },
-  {
-    id: '14',
-    code: 'BRG014',
-    name: 'Meja Kantor',
-    category: 'Furniture',
-    stock: 12,
-  },
-  {
-    id: '15',
-    code: 'BRG015',
-    name: 'Kursi Kantor',
-    category: 'Furniture',
-    stock: 18,
-  },
-];
-
-// KATEGORI BARANG - TUGAS 2
-
-const categories = [
-  'Semua',
-  'Elektronik',
-  'Aksesoris',
-  'ATK',
-  'Furniture',
-];
-
-// FILTER KONDISI STOK - BONUS 20
-
-const stockFilters = [
-  'Semua Stok',
-  'Stok Tersedia',
-  'Stok Menipis',
-  'Stok Habis',
 ];
 
 export default function ProductScreen() {
+  const [products, setProducts] = useState([]);
 
-  // STATE SEARCH
   const [search, setSearch] = useState('');
-
-  // STATE KATEGORI
   const [category, setCategory] = useState('Semua');
 
-  // STATE FILTER KONDISI STOK
-  const [stockFilter, setStockFilter] = useState('Semua Stok');
+  const [stockFilter, setStockFilter] = useState('Semua');
 
-  // SEARCH, FILTER KATEGORI, DAN FILTER STOK
+  const [modalVisible, setModalVisible] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
 
-  const filteredProducts = products.filter((item) => {
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [productCategory, setProductCategory] = useState('Elektronik');
+  const [stock, setStock] = useState('');
 
+  useEffect(() => {
+    loadProducts();
+  }, []);
+
+  const loadProducts = async () => {
+    try {
+      const storedData = await AsyncStorage.getItem(STORAGE_KEY);
+
+      if (storedData !== null) {
+        const parsedData = JSON.parse(storedData);
+        setProducts(parsedData);
+      } else {
+        setProducts(initialProducts);
+
+        await AsyncStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(initialProducts)
+        );
+      }
+    } catch (error) {
+      console.log('Gagal mengambil data:', error);
+
+      Alert.alert(
+        'Error',
+        'Gagal mengambil data barang.'
+      );
+    }
+  };
+
+  const saveProducts = async (data) => {
+    try {
+      await AsyncStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(data)
+      );
+    } catch (error) {
+      console.log('Gagal menyimpan data:', error);
+
+      Alert.alert(
+        'Error',
+        'Gagal menyimpan data barang.'
+      );
+    }
+  };
+
+  const resetForm = () => {
+    setCode('');
+    setName('');
+    setProductCategory('Elektronik');
+    setStock('');
+    setEditingProduct(null);
+  };
+
+  const handleAdd = () => {
+    resetForm();
+    setModalVisible(true);
+  };
+
+  const handleEdit = (product) => {
+    setEditingProduct(product);
+
+    setCode(product.code);
+    setName(product.name);
+    setProductCategory(product.category);
+    setStock(String(product.stock));
+
+    setModalVisible(true);
+  };
+
+  const handleSave = async () => {
+    if (
+      code.trim() === '' ||
+      name.trim() === '' ||
+      stock.trim() === ''
+    ) {
+      Alert.alert(
+        'Validasi',
+        'Semua field harus diisi.'
+      );
+      return;
+    }
+
+    const stockNumber = Number(stock);
+
+    if (isNaN(stockNumber)) {
+      Alert.alert(
+        'Validasi',
+        'Stok harus berupa angka.'
+      );
+      return;
+    }
+
+    if (stockNumber < 0) {
+      Alert.alert(
+        'Validasi',
+        'Stok tidak boleh kurang dari 0.'
+      );
+      return;
+    }
+
+    if (editingProduct) {
+      const updatedProducts = products.map((item) => {
+        if (item.id === editingProduct.id) {
+          return {
+            ...item,
+            code: code.trim(),
+            name: name.trim(),
+            category: productCategory,
+            stock: stockNumber,
+          };
+        }
+
+        return item;
+      });
+
+      setProducts(updatedProducts);
+      await saveProducts(updatedProducts);
+
+      setModalVisible(false);
+      resetForm();
+
+      Alert.alert(
+        'Berhasil',
+        'Data barang berhasil diperbarui.'
+      );
+
+      return;
+    }
+
+    const codeExists = products.some(
+      (item) =>
+        item.code.toLowerCase() ===
+        code.trim().toLowerCase()
+    );
+
+    if (codeExists) {
+      Alert.alert(
+        'Validasi',
+        'Kode barang sudah digunakan.'
+      );
+      return;
+    }
+
+    const newProduct = {
+      id: Date.now().toString(),
+      code: code.trim(),
+      name: name.trim(),
+      category: productCategory,
+      stock: stockNumber,
+    };
+
+    const updatedProducts = [
+      ...products,
+      newProduct,
+    ];
+
+    setProducts(updatedProducts);
+    await saveProducts(updatedProducts);
+
+    setModalVisible(false);
+    resetForm();
+
+    Alert.alert(
+      'Berhasil',
+      'Barang berhasil ditambahkan.'
+    );
+  };
+
+  const handleDelete = (product) => {
+    Alert.alert(
+      'Hapus Barang',
+      `Apakah Anda yakin ingin menghapus ${product.name}?`,
+      [
+        {
+          text: 'Batal',
+          style: 'cancel',
+        },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: async () => {
+            const updatedProducts =
+              products.filter(
+                (item) => item.id !== product.id
+              );
+
+            setProducts(updatedProducts);
+
+            await saveProducts(updatedProducts);
+
+            Alert.alert(
+              'Berhasil',
+              'Barang berhasil dihapus.'
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDetail = (product) => {
+    Alert.alert(
+      product.name,
+      `Kode Barang : ${product.code}\n` +
+      `Kategori    : ${product.category}\n` +
+      `Stok        : ${product.stock}`
+    );
+  };
+
+  // Filter Search, Kategori, dan Kondisi Stok
+  const filteredProducts = products.filter((product) => {
     const keyword = search.toLowerCase();
 
     const matchesSearch =
-      item.name.toLowerCase().includes(keyword) ||
-      item.code.toLowerCase().includes(keyword);
+      product.name.toLowerCase().includes(keyword) ||
+      product.code.toLowerCase().includes(keyword);
 
     const matchesCategory =
       category === 'Semua' ||
-      item.category === category;
+      product.category === category;
 
-    // Memeriksa kondisi stok barang
-    const matchesStock =
-      stockFilter === 'Semua Stok' ||
-      (stockFilter === 'Stok Tersedia' && item.stock > 10) ||
-      (stockFilter === 'Stok Menipis' &&
-        item.stock >= 1 &&
-        item.stock <= 10) ||
-      (stockFilter === 'Stok Habis' && item.stock === 0);
+    let matchesStock = true;
 
-    return matchesSearch && matchesCategory && matchesStock;
+    if (stockFilter === 'Stok Aman') {
+      matchesStock = product.stock > 20;
+    } else if (stockFilter === 'Stok Menipis') {
+      matchesStock =
+        product.stock >= 1 && product.stock <= 20;
+    } else if (stockFilter === 'Stok Habis') {
+      matchesStock = product.stock === 0;
+    }
 
+    return (
+      matchesSearch &&
+      matchesCategory &&
+      matchesStock
+    );
   });
 
-  // DETAIL BARANG
+  const categories = [
+    'Semua',
+    'Elektronik',
+    'Aksesoris',
+    'ATK',
+  ];
 
-  const handleDetail = (item) => {
+  const stockFilters = [
+    'Semua',
+    'Stok Aman',
+    'Stok Menipis',
+    'Stok Habis',
+  ];
 
-    Alert.alert(
-      'Detail Barang',
-      `Kode Barang : ${item.code}\n\n` +
-      `Nama Barang : ${item.name}\n\n` +
-      `Kategori : ${item.category}\n\n` +
-      `Stok : ${item.stock}`
-    );
+  // Tugas 20: Menentukan Kondisi Stok
+  const renderProduct = ({ item }) => {
+    let stockStatus = '';
+    let stockStatusStyle = styles.stockEmpty;
 
-  };
+    if (item.stock > 20) {
+      stockStatus = 'Stok Aman';
+      stockStatusStyle = styles.stockSafe;
+    } else if (item.stock >= 1) {
+      stockStatus = 'Stok Menipis';
+      stockStatusStyle = styles.stockLow;
+    } else {
+      stockStatus = 'Stok Habis';
+      stockStatusStyle = styles.stockEmpty;
+    }
 
-  // MENAMPILKAN ITEM BARANG
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View>
+            <Text style={styles.code}>
+              {item.code}
+            </Text>
 
-  const renderItem = ({ item }) => (
+            <Text style={styles.name}>
+              {item.name}
+            </Text>
+          </View>
 
-    <Pressable
-      style={styles.card}
-      onPress={() => handleDetail(item)}
-    >
+          <View style={styles.stockBox}>
+            <Text style={styles.stockLabel}>
+              Stok
+            </Text>
 
-      <View style={styles.iconContainer}>
-        <Text style={styles.icon}>📦</Text>
-      </View>
-
-      <View style={styles.info}>
-
-        <Text style={styles.code}>
-          {item.code}
-        </Text>
-
-        <Text style={styles.name}>
-          {item.name}
-        </Text>
+            <Text style={styles.stockValue}>
+              {item.stock}
+            </Text>
+          </View>
+        </View>
 
         <Text style={styles.categoryText}>
           {item.category}
         </Text>
 
+        <View style={[styles.stockStatus, stockStatusStyle]}>
+          <Text style={styles.stockStatusText}>
+            {stockStatus}
+          </Text>
+        </View>
+
+        <View style={styles.actionRow}>
+          <Pressable
+            style={styles.detailButton}
+            onPress={() => handleDetail(item)}
+          >
+            <Text style={styles.detailText}>
+              Detail
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.editButton}
+            onPress={() => handleEdit(item)}
+          >
+            <Text style={styles.editText}>
+              Edit
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.deleteButton}
+            onPress={() => handleDelete(item)}
+          >
+            <Text style={styles.deleteText}>
+              Hapus
+            </Text>
+          </Pressable>
+        </View>
       </View>
+    );
+  };
 
-      <View style={styles.stockBox}>
+  const renderEmpty = () => (
+    <View style={styles.emptyContainer}>
+      <Text style={styles.emptyIcon}>
+        📦
+      </Text>
 
-        <Text style={styles.stockNumber}>
-          {item.stock}
-        </Text>
+      <Text style={styles.emptyTitle}>
+        Data Tidak Ditemukan
+      </Text>
 
-        <Text style={styles.stockText}>
-          {item.stock === 0
-            ? 'Habis'
-            : item.stock <= 10
-              ? 'Menipis'
-              : 'Tersedia'}
-        </Text>
-
-      </View>
-
-    </Pressable>
-
+      <Text style={styles.emptyText}>
+        Belum ada barang yang sesuai
+        dengan pencarian atau filter.
+      </Text>
+    </View>
   );
 
   return (
-
     <View style={styles.container}>
 
-      <Text style={styles.title}>
-        Data Barang
-      </Text>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>
+            Data Barang
+          </Text>
 
-      <Text style={styles.subtitle}>
-        Kelola inventori barang gudang
-      </Text>
+          <Text style={styles.subtitle}>
+            Kelola inventori gudang
+          </Text>
+        </View>
 
-      {/* SEARCH */}
-
-      <View style={styles.searchContainer}>
-
-        <Text style={styles.searchIcon}>
-          🔍
-        </Text>
-
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Cari kode atau nama barang..."
-          placeholderTextColor="#b58a9b"
-          value={search}
-          onChangeText={setSearch}
-        />
-
+        <Pressable
+          style={styles.addButton}
+          onPress={handleAdd}
+        >
+          <Text style={styles.addButtonText}>
+            + Tambah
+          </Text>
+        </Pressable>
       </View>
 
-      {/* FILTER KATEGORI */}
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Cari kode atau nama barang"
+        value={search}
+        onChangeText={setSearch}
+      />
 
-      <Text style={styles.filterTitle}>
-        Filter Kategori
-      </Text>
-
-      <View style={styles.categoryContainer}>
-
+      {/* Filter Kategori */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.categoryScroll}
+      >
         {categories.map((item) => (
-
           <Pressable
             key={item}
+            onPress={() => setCategory(item)}
             style={[
               styles.categoryButton,
               category === item &&
                 styles.categoryButtonActive,
             ]}
-            onPress={() => setCategory(item)}
           >
-
             <Text
               style={[
                 styles.categoryButtonText,
@@ -302,331 +502,593 @@ export default function ProductScreen() {
             >
               {item}
             </Text>
-
           </Pressable>
-
         ))}
+      </ScrollView>
 
-      </View>
-
-      {/* FILTER KONDISI STOK - BONUS 20 */}
-
+      {/* Tantangan 21: Filter Kondisi Stok */}
       <Text style={styles.filterTitle}>
         Filter Kondisi Stok
       </Text>
 
-      <View style={styles.stockFilterContainer}>
-
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterContainer}
+      >
         {stockFilters.map((item) => (
-
           <Pressable
             key={item}
             style={[
-              styles.stockFilterButton,
+              styles.filterButton,
               stockFilter === item &&
-                styles.stockFilterButtonActive,
+                styles.filterButtonActive,
             ]}
             onPress={() => setStockFilter(item)}
           >
-
             <Text
               style={[
-                styles.stockFilterText,
+                styles.filterText,
                 stockFilter === item &&
-                  styles.stockFilterTextActive,
+                  styles.filterTextActive,
               ]}
             >
               {item}
             </Text>
-
           </Pressable>
-
         ))}
+      </ScrollView>
 
-      </View>
-
-      {/* JUMLAH HASIL */}
-
-      <View style={styles.resultContainer}>
-
-        <Text style={styles.resultText}>
-          {filteredProducts.length} barang ditemukan
-        </Text>
-
-        {search.length > 0 && (
-
-          <Text style={styles.searchResult}>
-            Pencarian: "{search}"
-          </Text>
-
-        )}
-
-      </View>
-
-      {/* DAFTAR BARANG */}
+      <Text style={styles.resultText}>
+        {filteredProducts.length} barang ditemukan
+      </Text>
 
       <FlatList
         data={filteredProducts}
         keyExtractor={(item) => item.id}
-        renderItem={renderItem}
+        renderItem={renderProduct}
+        ListEmptyComponent={renderEmpty}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingBottom: 30,
-        }}
-
-        ListEmptyComponent={
-
-          <View style={styles.emptyContainer}>
-
-            <Text style={styles.emptyIcon}>
-              📦
-            </Text>
-
-            <Text style={styles.emptyTitle}>
-              Barang tidak ditemukan
-            </Text>
-
-            <Text style={styles.emptyText}>
-              Coba gunakan kata kunci atau
-              kategori yang berbeda.
-            </Text>
-
-          </View>
-
+        contentContainerStyle={
+          filteredProducts.length === 0
+            ? styles.emptyList
+            : styles.listContent
         }
-
       />
 
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => {
+          setModalVisible(false);
+          resetForm();
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={
+            Platform.OS === 'ios'
+              ? 'padding'
+              : undefined
+          }
+        >
+          <View style={styles.modalContainer}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>
+                  {editingProduct
+                    ? 'Edit Barang'
+                    : 'Tambah Barang'}
+                </Text>
+
+                <Pressable
+                  onPress={() => {
+                    setModalVisible(false);
+                    resetForm();
+                  }}
+                >
+                  <Text style={styles.closeButton}>
+                    ✕
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Text style={styles.label}>
+                Kode Barang
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Contoh: BRG009"
+                value={code}
+                onChangeText={setCode}
+                autoCapitalize="characters"
+              />
+
+              <Text style={styles.label}>
+                Nama Barang
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Contoh: Smartphone Samsung"
+                value={name}
+                onChangeText={setName}
+              />
+
+              <Text style={styles.label}>
+                Kategori
+              </Text>
+
+              <View style={styles.formCategoryRow}>
+                {[
+                  'Elektronik',
+                  'Aksesoris',
+                  'ATK',
+                ].map((item) => (
+                  <Pressable
+                    key={item}
+                    onPress={() =>
+                      setProductCategory(item)
+                    }
+                    style={[
+                      styles.formCategoryButton,
+                      productCategory === item &&
+                        styles.formCategoryButtonActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.formCategoryText,
+                        productCategory === item &&
+                          styles.formCategoryTextActive,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={styles.label}>
+                Stok
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Contoh: 25"
+                value={stock}
+                onChangeText={setStock}
+                keyboardType="numeric"
+              />
+
+              <Pressable
+                style={styles.saveButton}
+                onPress={handleSave}
+              >
+                <Text style={styles.saveButtonText}>
+                  {editingProduct
+                    ? 'Simpan Perubahan'
+                    : 'Tambah Barang'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.cancelButton}
+                onPress={() => {
+                  setModalVisible(false);
+                  resetForm();
+                }}
+              >
+                <Text style={styles.cancelButtonText}>
+                  Batal
+                </Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
-
   );
-
 }
 
-// STYLE PINK
-
 const styles = StyleSheet.create({
-
   container: {
     flex: 1,
-    backgroundColor: '#fff5f8',
-    paddingHorizontal: 20,
+    backgroundColor: '#f5f7fb',
+    paddingHorizontal: 16,
     paddingTop: 55,
   },
 
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+  },
+
   title: {
-    fontSize: 28,
+    fontSize: 25,
     fontWeight: '800',
-    color: '#783b55',
+    color: '#111827',
   },
 
   subtitle: {
+    marginTop: 4,
     fontSize: 13,
-    color: '#a4778c',
-    marginTop: 5,
-    marginBottom: 18,
+    color: '#6b7280',
   },
 
-  searchContainer: {
-    height: 50,
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 15,
-    marginBottom: 18,
-    borderWidth: 1,
-    borderColor: '#f5d4e1',
+  addButton: {
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 10,
   },
 
-  searchIcon: {
-    fontSize: 18,
-    marginRight: 10,
+  addButtonText: {
+    color: '#ffffff',
+    fontWeight: '800',
+    fontSize: 13,
   },
 
   searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: '#783b55',
-  },
-
-  filterTitle: {
+    height: 48,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 12,
+    paddingHorizontal: 15,
     fontSize: 14,
-    fontWeight: '800',
-    color: '#783b55',
-    marginBottom: 10,
+    marginBottom: 12,
   },
 
-  categoryContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 15,
+  categoryScroll: {
+    marginBottom: 12,
   },
 
   categoryButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
     borderRadius: 20,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#f5d4e1',
+    backgroundColor: '#e5e7eb',
+    marginRight: 8,
   },
 
   categoryButtonActive: {
-    backgroundColor: '#e879a5',
-    borderColor: '#e879a5',
+    backgroundColor: '#2563eb',
   },
 
   categoryButtonText: {
+    color: '#374151',
     fontSize: 12,
     fontWeight: '700',
-    color: '#a4778c',
   },
 
   categoryButtonTextActive: {
     color: '#ffffff',
   },
 
-  // STYLE FILTER KONDISI STOK
-
-  stockFilterContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 15,
+  filterTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#111827',
+    marginTop: 3,
+    marginBottom: 8,
   },
 
-  stockFilterButton: {
-    paddingHorizontal: 12,
+  filterContainer: {
+    marginBottom: 10,
+    maxHeight: 40,
+  },
+
+  filterButton: {
     paddingVertical: 9,
-    borderRadius: 20,
-    backgroundColor: '#ffffff',
+    paddingHorizontal: 15,
+    borderRadius: 9,
+    backgroundColor: '#eff6ff',
+    marginRight: 8,
     borderWidth: 1,
-    borderColor: '#f5d4e1',
+    borderColor: '#bfdbfe',
   },
 
-  stockFilterButtonActive: {
-    backgroundColor: '#e879a5',
-    borderColor: '#e879a5',
+  filterButtonActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
   },
 
-  stockFilterText: {
-    fontSize: 11,
+  filterText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#a4778c',
+    color: '#2563eb',
   },
 
-  stockFilterTextActive: {
+  filterTextActive: {
     color: '#ffffff',
-  },
-
-  resultContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-    flexWrap: 'wrap',
   },
 
   resultText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#783b55',
+    color: '#6b7280',
+    marginBottom: 10,
   },
 
-  searchResult: {
-    fontSize: 11,
-    color: '#d65d8e',
+  listContent: {
+    paddingBottom: 30,
   },
 
   card: {
     backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 15,
+    borderRadius: 15,
+    padding: 16,
     marginBottom: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#f8dce7',
+    borderColor: '#e5e7eb',
   },
 
-  iconContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#ffe4ee',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  icon: {
-    fontSize: 24,
-  },
-
-  info: {
-    flex: 1,
-    marginLeft: 13,
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
 
   code: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#d65d8e',
+    fontSize: 12,
+    color: '#2563eb',
+    fontWeight: '800',
   },
 
   name: {
-    fontSize: 14,
+    fontSize: 17,
+    color: '#111827',
     fontWeight: '800',
-    color: '#783b55',
-    marginTop: 2,
+    marginTop: 4,
   },
 
   categoryText: {
-    fontSize: 11,
-    color: '#a4778c',
-    marginTop: 3,
+    color: '#6b7280',
+    fontSize: 12,
+    marginTop: 8,
   },
 
   stockBox: {
+    minWidth: 55,
+    backgroundColor: '#eff6ff',
+    borderRadius: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
     alignItems: 'center',
-    marginLeft: 10,
   },
 
-  stockNumber: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#e879a5',
-  },
-
-  stockText: {
+  stockLabel: {
     fontSize: 10,
-    color: '#a4778c',
+    color: '#6b7280',
+  },
+
+  stockValue: {
+    fontSize: 18,
+    color: '#2563eb',
+    fontWeight: '800',
+    marginTop: 2,
+  },
+
+  stockStatus: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginTop: 10,
+    alignSelf: 'flex-start',
+  },
+
+  stockStatusText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+
+  stockSafe: {
+    backgroundColor: '#dcfce7',
+  },
+
+  stockLow: {
+    backgroundColor: '#fef3c7',
+  },
+
+  stockEmpty: {
+    backgroundColor: '#fee2e2',
+  },
+
+  actionRow: {
+    flexDirection: 'row',
+    marginTop: 15,
+  },
+
+  detailButton: {
+    flex: 1,
+    backgroundColor: '#eff6ff',
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: 'center',
+    marginRight: 6,
+  },
+
+  detailText: {
+    color: '#2563eb',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+
+  editButton: {
+    flex: 1,
+    backgroundColor: '#fef3c7',
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: 'center',
+    marginRight: 6,
+  },
+
+  editText: {
+    color: '#92400e',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+
+  deleteButton: {
+    flex: 1,
+    backgroundColor: '#fee2e2',
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+
+  deleteText: {
+    color: '#dc2626',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+
+  emptyList: {
+    flexGrow: 1,
   },
 
   emptyContainer: {
+    flex: 1,
     alignItems: 'center',
-    paddingTop: 60,
+    justifyContent: 'center',
     paddingHorizontal: 30,
   },
 
   emptyIcon: {
     fontSize: 50,
-    marginBottom: 15,
+    marginBottom: 12,
   },
 
   emptyTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
-    color: '#783b55',
+    color: '#111827',
   },
 
   emptyText: {
-    fontSize: 13,
-    color: '#a4778c',
     textAlign: 'center',
+    color: '#6b7280',
+    fontSize: 13,
     lineHeight: 20,
-    marginTop: 7,
+    marginTop: 6,
   },
 
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+
+  modalContainer: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 25,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 30,
+    maxHeight: '90%',
+  },
+
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+
+  modalTitle: {
+    fontSize: 21,
+    fontWeight: '800',
+    color: '#111827',
+  },
+
+  closeButton: {
+    fontSize: 22,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+
+  label: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#374151',
+    marginBottom: 7,
+    marginTop: 8,
+  },
+
+  input: {
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    fontSize: 14,
+    backgroundColor: '#ffffff',
+  },
+
+  formCategoryRow: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+
+  formCategoryButton: {
+    flex: 1,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 9,
+    alignItems: 'center',
+    marginRight: 6,
+  },
+
+  formCategoryButtonActive: {
+    backgroundColor: '#2563eb',
+    borderColor: '#2563eb',
+  },
+
+  formCategoryText: {
+    fontSize: 11,
+    color: '#374151',
+    fontWeight: '700',
+  },
+
+  formCategoryTextActive: {
+    color: '#ffffff',
+  },
+
+  saveButton: {
+    height: 50,
+    backgroundColor: '#2563eb',
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+
+  saveButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+
+  cancelButton: {
+    height: 48,
+    backgroundColor: '#f3f4f6',
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+
+  cancelButtonText: {
+    color: '#374151',
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });
