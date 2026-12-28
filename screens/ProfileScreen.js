@@ -6,9 +6,30 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  Pressable,
+  Alert,
 } from 'react-native';
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ onLogout }) {
+
+  const handleLogout = () => {
+
+    Alert.alert(
+      'Konfirmasi Logout',
+      'Apakah kamu yakin ingin keluar dari akun?',
+      [
+        {
+          text: 'Batal',
+          style: 'cancel',
+        },
+        {
+          text: 'Ya, Logout',
+          onPress: onLogout,
+        },
+      ]
+    );
+
+  };
 
   return (
     <ScrollView style={styles.container}>
@@ -71,6 +92,15 @@ export default function ProfileScreen() {
         </Text>
 
       </View>
+
+      <Pressable
+        style={styles.logoutButton}
+        onPress={handleLogout}
+      >
+        <Text style={styles.logoutText}>
+          Logout
+        </Text>
+      </Pressable>
 
     </ScrollView>
   );
@@ -161,6 +191,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 21,
     color: '#876575',
+  },
+
+  logoutButton: {
+    height: 50,
+    backgroundColor: '#D65386',
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 30,
+  },
+
+  logoutText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
 
 });
